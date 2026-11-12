@@ -9,8 +9,6 @@ from telebot import apihelper
 apihelper.CONNECT_TIMEOUT = 30
 apihelper.READ_TIMEOUT = 30
 
-# Токен берется из настроек хостинга (Environment Variables)
-# Если запускаешь локально или на PythonAnywhere — замени на 'твой_токен'
 TOKEN = os.environ.get('BOT_TOKEN')
 bot = telebot.TeleBot(TOKEN)
 
@@ -21,13 +19,14 @@ os.makedirs(GIF_FOLDER, exist_ok=True)
 GIF_EXTENSIONS = ('.gif', '.mp4')
 FILE_ID_CACHE = {}
 
-# --- Настройки двойного антиспама ---
-USER_COOLDOWN = 5  # Задержка в секундах для одного пользователя
-CHAT_COOLDOWN = 2  # Общая задержка в секундах для всего чата
+# Колода гифок (чтобы не было повторов, пока не пройдут все)
+GIF_DECK = []
 
-USER_LAST_REQUEST = {}  # {user_id: время_последнего_ответа}
-CHAT_LAST_REQUEST = {}  # {chat_id: время_последнего_ответа}
-# ------------------------------------
+# Настройки антиспама
+USER_COOLDOWN = 5
+CHAT_COOLDOWN = 2
+USER_LAST_REQUEST = {}
+CHAT_LAST_REQUEST = {}
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -46,14 +45,24 @@ def run_web_server():
     server.serve_forever()
 
 
-def get_random_gif():
-    files = [
-        f for f in os.listdir(GIF_FOLDER)
-        if f.lower().endswith(GIF_EXTENSIONS)
-    ]
-    if not files:
-        return None
-    return os.path.join(GIF_FOLDER, random.choice(files))
+def get_next_gif():
+    """Берет следующую гифку из перемешанной колоды без повторов"""
+    global GIF_DECK
+
+    # Если колода пуста — собираем все файлы заново и перемешиваем
+    if not GIF_DECK:
+        files = [
+            f for f in os.listdir(GIF_FOLDER)
+            if f.lower().endswith(GIF_EXTENSIONS)
+        ]
+        if not files:
+            return None
+        random.shuffle(files)
+        GIF_DECK = files
+
+    # Достаем одну гифку из колоды
+    chosen_file = GIF_DECK.pop()
+    return os.path.join(GIF_FOLDER, chosen_file)
 
 
 def send_gif_with_retry(chat_id, gif_path, reply_to_message_id):
@@ -103,23 +112,19 @@ def handle_message(message):
         chat_id = message.chat.id
         now = time.time()
 
-        # 1. Проверяем общий кулдаун на весь чат (2 секунды)
         if now - CHAT_LAST_REQUEST.get(chat_id, 0) < CHAT_COOLDOWN:
             return
 
-        # 2. Проверяем персональный кулдаун пользователя (5 секунд)
         if now - USER_LAST_REQUEST.get(user_id, 0) < USER_COOLDOWN:
             return
 
-        # Фиксируем время для чата и пользователя
         CHAT_LAST_REQUEST[chat_id] = now
         USER_LAST_REQUEST[user_id] = now
 
-        # Периодически чистим старые записи из памяти, если пользователей накопилось много
         if len(USER_LAST_REQUEST) > 1000:
             USER_LAST_REQUEST.clear()
 
-        gif_path = get_random_gif()
+        gif_path = get_next_gif()
         if gif_path:
             send_gif_with_retry(chat_id, gif_path, message.message_id)
         else:
@@ -128,5 +133,9 @@ def handle_message(message):
 
 if __name__ == '__main__':
     threading.Thread(target=run_web_server, daemon=True).start()
+    print("Ожидание завершения старой копии...")
+    time.sleep(5)
+    bot.remove_webhook()
     print("Бот и веб-сервер запущены...")
     bot.infinity_polling(timeout=20, long_polling_timeout=20, skip_pending=True)
+
