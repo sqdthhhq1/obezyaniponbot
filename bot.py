@@ -11,7 +11,7 @@ apihelper.READ_TIMEOUT = 30
 
 # Токен берется из настроек хостинга (Environment Variables)
 # Если запускаешь локально или на PythonAnywhere — замени на 'твой_токен'
-TOKEN = os.environ.get('9010754591:AAGYSnyRNRVmZ56WtTRIZNqF0gGBRt9PoHE')
+TOKEN = os.environ.get('BOT_TOKEN')
 bot = telebot.TeleBot(TOKEN)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
