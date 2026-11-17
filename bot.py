@@ -68,7 +68,7 @@ def get_next_gif():
 def send_gif_with_retry(chat_id, gif_path, reply_to_message_id):
     filename = os.path.basename(gif_path)
 
-    for attempt in range(3):
+    for attempt in range(2):
         try:
             bot.send_chat_action(chat_id, 'upload_video')
 
@@ -76,14 +76,16 @@ def send_gif_with_retry(chat_id, gif_path, reply_to_message_id):
                 bot.send_animation(
                     chat_id,
                     FILE_ID_CACHE[filename],
-                    reply_to_message_id=reply_to_message_id
+                    reply_to_message_id=reply_to_message_id,
+                    timeout=60
                 )
             else:
                 with open(gif_path, 'rb') as gif:
                     msg = bot.send_animation(
                         chat_id,
                         gif,
-                        reply_to_message_id=reply_to_message_id
+                        reply_to_message_id=reply_to_message_id,
+                        timeout=60
                     )
                     if msg.animation:
                         FILE_ID_CACHE[filename] = msg.animation.file_id
@@ -91,8 +93,11 @@ def send_gif_with_retry(chat_id, gif_path, reply_to_message_id):
                         FILE_ID_CACHE[filename] = msg.document.file_id
             return True
         except Exception as e:
-            print(f"Ошибка отправки ({attempt + 1}/3): {e}")
-            time.sleep(1.5)
+            print(f"Ошибка отправки ({attempt + 1}/2): {e}")
+            # Если файл уже ушел, но ответ задержался (ReadTimeout) — не дублируем
+            if "Read timed out" in str(e):
+                return True
+            time.sleep(2)
     return False
 
 
